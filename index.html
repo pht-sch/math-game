@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>數學推理即時測驗系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f0f4f8; }
+        .answer-input:focus { border-color: #3b82f6; ring: 2px; ring-color: #bfdbfe; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-3xl mx-auto">
+        <!-- 控制與得分面板 -->
+        <div class="no-print bg-white p-6 rounded-3xl shadow-xl mb-8 border-b-4 border-blue-500">
+            <div class="flex justify-between items-center mb-4">
+                <h1 class="text-2xl font-black text-gray-800 tracking-tight">📝 數學推理即時測驗</h1>
+                <div id="score-badge" class="hidden bg-blue-600 text-white px-4 py-1 rounded-full font-bold">
+                    得分: <span id="current-score">0</span> / 100
+                </div>
+            </div>
+            <p class="text-gray-500 text-sm mb-6">點擊生成題目，直接在下方輸入答案。系統會根據你的準確度自動評分。</p>
+            
+            <div class="flex gap-3">
+                <button onclick="generateQuiz()" class="flex-1 bg-blue-600 text-white px-6 py-3 rounded-2xl font-bold hover:bg-blue-700 transition-all active:scale-95 shadow-lg">
+                    🔄 生成新題目
+                </button>
+                <button id="submit-btn" onclick="gradeQuiz()" class="hidden flex-1 bg-green-600 text-white px-6 py-3 rounded-2xl font-bold hover:bg-green-700 transition-all active:scale-95 shadow-lg">
+                    ✅ 提交答案並計分
+                </button>
+            </div>
+        </div>
+
+        <!-- 題目區域 -->
+        <div id="quiz-container" class="space-y-6">
+            <div class="bg-white p-12 rounded-3xl text-center border-2 border-dashed border-gray-200">
+                <p class="text-gray-400">準備好了嗎？點擊按鈕開始測驗！</p>
+            </div>
+        </div>
+
+        <!-- 結果評語 -->
+        <div id="result-comment" class="hidden mt-8 p-6 rounded-3xl text-center animate-bounce">
+            <!-- 動態插入 -->
+        </div>
+    </div>
+
+    <script>
+        // 題庫數據 (簡化答案以利程式比對)
+        const itemBank = [
+            { type: "規律尋找", q: "觀察數列 1, 1, 2, 3, 5, 8, 13, ( ? )", a: "21" },
+            { type: "規律尋找", q: "觀察數列 2, 6, 12, 20, 30, ( ? )", a: "42" },
+            { type: "規律尋找", q: "觀察數列 1, 4, 9, 16, 25, ( ? )", a: "36" },
+            { type: "規律尋找", q: "觀察數列 1, 2, 4, 8, 16, ( ? )", a: "32" },
+            { type: "加法迷宮", q: "A + A + A = 18, A + B = 10, B + C = 12。求 C？", a: "8" },
+            { type: "加法迷宮", q: "🍎 + 🍎 = 10, 🍎 + 🍌 = 12, 🍌 + 🍇 = 15。求 🍇？", a: "8" },
+            { type: "排隊問題", q: "小明排隊，從前數第 15，從後數第 10。這排隊隊伍共有多少人？", a: "24" },
+            { type: "排隊問題", q: "小紅前面有 8 人，後面有 12 人。這一隊共有多少人？", a: "21" },
+            { type: "形狀計數", q: "正方體有幾個頂點？", a: "8" },
+            { type: "形狀計數", q: "三角錐體（四面體）有幾條邊？", a: "6" },
+            { type: "倍數推理", q: "一個二位數，既是 3 的倍數，又是 5 的倍數，且是偶數，這個數最小是多少？", a: "30" },
+            { type: "倍數推理", q: "1 到 50 之間，6 的倍數共有幾個？", a: "8" },
+            { type: "蝸牛爬牆", q: "牆高 10 米，白天爬 3 米，晚上下滑 2 米。第幾天到頂？", a: "8" },
+            { type: "剪繩子", q: "一根繩子對摺三次後，從中間剪開，繩子會變成幾段？", a: "9" },
+            { type: "植樹問題", q: "長 20 米路，每隔 5 米種一棵（兩端都種），共要種幾棵？", a: "5" },
+            { type: "植樹問題", q: "樓梯每層有 12 級台階，小明從 1 樓走到 5 樓，共走幾級？", a: "48" }
+        ];
+
+        let currentQuestions = [];
+
+        function generateQuiz() {
+            const container = document.getElementById('quiz-container');
+            const submitBtn = document.getElementById('submit-btn');
+            const scoreBadge = document.getElementById('score-badge');
+            const resultComment = document.getElementById('result-comment');
+            
+            container.innerHTML = '';
+            scoreBadge.classList.add('hidden');
+            resultComment.classList.add('hidden');
+            submitBtn.classList.remove('hidden');
+
+            // 隨機選取 5 題
+            const shuffled = [...itemBank].sort(() => 0.5 - Math.random());
+            currentQuestions = shuffled.slice(0, 5);
+
+            currentQuestions.forEach((item, index) => {
+                const qDiv = document.createElement('div');
+                qDiv.className = "bg-white p-6 rounded-3xl shadow-sm border border-gray-100 transition-all";
+                qDiv.innerHTML = `
+                    <div class="flex items-start gap-4">
+                        <span class="bg-blue-100 text-blue-600 w-8 h-8 rounded-full flex items-center justify-center font-bold flex-shrink-0">${index + 1}</span>
+                        <div class="flex-grow">
+                            <p class="text-sm font-bold text-blue-400 mb-1 uppercase tracking-widest">${item.type}</p>
+                            <p class="text-lg font-medium text-gray-800 mb-4">${item.q}</p>
+                            <div class="relative">
+                                <input type="text" id="ans-${index}" placeholder="在此輸入數字答案..." 
+                                    class="answer-input w-full p-4 bg-gray-50 border-2 border-gray-100 rounded-2xl outline-none transition-all text-xl font-bold text-blue-700">
+                                <div id="feedback-${index}" class="hidden absolute right-4 top-4 text-2xl"></div>
+                            </div>
+                            <p id="correct-ans-${index}" class="hidden mt-2 text-sm text-red-500 font-bold">正確答案是：${item.a}</p>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(qDiv);
+            });
+        }
+
+        function gradeQuiz() {
+            let correctCount = 0;
+            const total = currentQuestions.length;
+
+            currentQuestions.forEach((item, index) => {
+                const userInput = document.getElementById(`ans-${index}`).value.trim();
+                const feedback = document.getElementById(`feedback-${index}`);
+                const correctDisplay = document.getElementById(`correct-ans-${index}`);
+                const inputField = document.getElementById(`ans-${index}`);
+
+                feedback.classList.remove('hidden');
+                inputField.readOnly = true;
+
+                // 簡單比對數字答案
+                if (userInput === item.a) {
+                    correctCount++;
+                    feedback.innerHTML = '✅';
+                    inputField.classList.add('bg-green-50', 'border-green-200');
+                } else {
+                    feedback.innerHTML = '❌';
+                    inputField.classList.add('bg-red-50', 'border-red-200');
+                    correctDisplay.classList.remove('hidden');
+                }
+            });
+
+            // 計算分數
+            const finalScore = (correctCount / total) * 100;
+            showResult(finalScore);
+        }
+
+        function showResult(score) {
+            const scoreBadge = document.getElementById('score-badge');
+            const currentScoreSpan = document.getElementById('current-score');
+            const resultComment = document.getElementById('result-comment');
+            const submitBtn = document.getElementById('submit-btn');
+
+            scoreBadge.classList.remove('hidden');
+            currentScoreSpan.innerText = score;
+            submitBtn.classList.add('hidden');
+
+            resultComment.classList.remove('hidden');
+            if (score === 100) {
+                resultComment.innerHTML = "<span class='text-4xl'>🏆</span><h2 class='text-2xl font-black text-green-600'>太厲害了！你是數學小天才！</h2>";
+                resultComment.className = "mt-8 p-6 bg-green-100 rounded-3xl text-center animate-bounce";
+            } else if (score >= 60) {
+                resultComment.innerHTML = "<span class='text-4xl'>👍</span><h2 class='text-2xl font-black text-blue-600'>表現不錯！再接再厲！</h2>";
+                resultComment.className = "mt-8 p-6 bg-blue-100 rounded-3xl text-center";
+            } else {
+                resultComment.innerHTML = "<span class='text-4xl'>💪</span><h2 class='text-2xl font-black text-orange-600'>加油！多練習幾次就會進步！</h2>";
+                resultComment.className = "mt-8 p-6 bg-orange-100 rounded-3xl text-center";
+            }
+            
+            resultComment.scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
+
